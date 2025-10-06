@@ -1,0 +1,482 @@
+{
+  "name": "My workflow upload video",
+  "nodes": [
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/pintostudio~youtube-transcript-scraper/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{$json.token}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"videoUrl\": \"https://www.youtube.com/watch?v={{ $json.id }}\"\n}",
+        "options": {}
+      },
+      "id": "52bcbfb9-4ea8-4ef0-b366-860d26f8e9bc",
+      "name": "Get Transcript",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        1040,
+        112
+      ],
+      "typeVersion": 4.2,
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nconst transcriptStrings = items.flatMap(item => {\n  const dataArray = item.json.data;\n\n  if (!dataArray || !Array.isArray(dataArray)) {\n    return [];\n  }\n\n  const segmentTexts = dataArray.map(segment => {\n      if (segment && typeof segment.text === 'string') {\n          return segment.text;\n      } else {\n          return '';\n      }\n  });\n\n  return segmentTexts;\n});\n\nconst transcript = transcriptStrings.join(' ');\n\nreturn [\n  {\n    json: {\n      transcript: transcript,\n    },\n  },\n];"
+      },
+      "id": "48b5b25a-8e66-42b6-9411-70d0485cea72",
+      "name": "Adjust Transcript Format",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1216,
+        112
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "update",
+        "videoId": "={{ $('Upload Video to Youtube').item.json.uploadId }}",
+        "title": "={{ $json.title }}",
+        "regionCode": "BR",
+        "categoryId": "25",
+        "updateFields": {
+          "description": "={{ $json.description }}\n\nEste texto básico foi adicionado aos vídeos automaticamente com o modelo KI gpt-4.1-nano atualizado.]",
+          "tags": "={{ $json.tags }}"
+        }
+      },
+      "id": "95b99efe-5025-4c2a-a5e8-3569a03efbf2",
+      "name": "Update Video's Metadata",
+      "type": "n8n-nodes-base.youTube",
+      "position": [
+        640,
+        352
+      ],
+      "typeVersion": 1,
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "j1griYbzkpuY4Wfh",
+          "name": "YouTube account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2eb41a6f-d0ef-4ca2-be47-f93b1d5c1edb",
+              "name": "token",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "495fbbf6-99c8-4b5f-a80f-9881cc5215e7",
+      "name": "ApifyToken",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        848,
+        112
+      ],
+      "typeVersion": 3.4
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Você receberá o nome de um vídeo e, opcionalmente, a transcrição.  \nCrie um objeto JSON no seguinte formato (sem nada além do JSON):  \n\n{\n  \"title\": \"Título limpo para YouTube (sem extensões como .mp4, .mkv, etc.)\",\n  \"description\": \"Descrição detalhada em 1 a 2 parágrafos, escrita na primeira pessoa\",\n  \"tags\": [\"tag1\", \"tag2\", \"tag3\"]\n}\n\nNome do vídeo: {{ $('Choose Video').item.json.name }}\nTranscrição: {{ $('Adjust Transcript Format').item.json.transcript }}\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -96,
+        352
+      ],
+      "id": "d2139943-52cd-4b12-a857-22bb36bf11d5",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -96,
+        528
+      ],
+      "id": "28eaeaf4-46c9-4133-8976-47b57f936cc1",
+      "name": "OpenAI Chat Model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "JZDW47CSRD7upGTq",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pega o texto do agente\nlet raw = $json.output || \"\";\n\n// Remove os blocos de código ```json ... ```\nraw = raw.replace(/```json|```/g, \"\").trim();\n\n// Converte para JSON de verdade\nlet parsed;\ntry {\n  parsed = JSON.parse(raw);\n} catch (e) {\n  throw new Error(\"Erro ao converter para JSON: \" + e.message + \"\\nConteúdo: \" + raw);\n}\n\n// Se tags forem array, transforma em texto separado por vírgula\nparsed.tags = Array.isArray(parsed.tags) ? parsed.tags.join(\", \") : parsed.tags;\n\n// Retorna o resultado para o n8n\nreturn [{ json: parsed }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        352
+      ],
+      "id": "0ed54500-93ef-429a-b34f-b8692e21bd11",
+      "name": "Code"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -144,
+        112
+      ],
+      "id": "cd65186a-7715-4485-85b5-96a3983bb8f8",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "resource": "object",
+        "bucketName": "channel-ms-youtube-new-videos",
+        "returnAll": true,
+        "listFilters": {},
+        "requestOptions": {}
+      },
+      "type": "n8n-nodes-base.googleCloudStorage",
+      "typeVersion": 1,
+      "position": [
+        48,
+        112
+      ],
+      "id": "2e4a26ff-a176-4bc6-8ee7-c5fb2cc317a6",
+      "name": "Get a list of objects",
+      "credentials": {
+        "googleCloudStorageOAuth2Api": {
+          "id": "KYB7BYph1XXDrNRH",
+          "name": "Google Cloud Storage account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "object",
+        "operation": "get",
+        "bucketName": "={{ $json.bucket }}",
+        "objectName": "={{ $json.name }}",
+        "alt": "media",
+        "getParameters": {},
+        "encryptionHeaders": {},
+        "requestOptions": {}
+      },
+      "type": "n8n-nodes-base.googleCloudStorage",
+      "typeVersion": 1,
+      "position": [
+        464,
+        112
+      ],
+      "id": "bac51622-83dc-4a3c-994a-27d73d3bd45f",
+      "name": "Get object data or metadata",
+      "credentials": {
+        "googleCloudStorageOAuth2Api": {
+          "id": "KYB7BYph1XXDrNRH",
+          "name": "Google Cloud Storage account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "object",
+        "operation": "create",
+        "bucketName": "channel-ms-youtube-published",
+        "objectName": "={{ $('Choose Video').item.json.name }}",
+        "createData": {},
+        "createQuery": {},
+        "encryptionHeaders": {},
+        "requestOptions": {}
+      },
+      "type": "n8n-nodes-base.googleCloudStorage",
+      "typeVersion": 1,
+      "position": [
+        656,
+        -48
+      ],
+      "id": "d4b418df-83dd-4e7e-86f4-eb2ac8d0d4f5",
+      "name": "Create an object",
+      "credentials": {
+        "googleCloudStorageOAuth2Api": {
+          "id": "KYB7BYph1XXDrNRH",
+          "name": "Google Cloud Storage account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pega todos os itens do nó anterior\nconst items = $input.all();\n\n// Escolhe um índice aleatório\nconst randomIndex = Math.floor(Math.random() * items.length);\n\n// Retorna apenas o item selecionado\nreturn [items[randomIndex]];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        112
+      ],
+      "id": "8a4dde95-4265-4358-860d-cebdd204a851",
+      "name": "Choose Video"
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Choose Video').item.json.name }}",
+        "regionCode": "BR",
+        "categoryId": "25",
+        "options": {
+          "privacyStatus": "public",
+          "selfDeclaredMadeForKids": false
+        }
+      },
+      "id": "566db516-83e9-40b3-b273-c565ef0d01a4",
+      "name": "Upload Video to Youtube",
+      "type": "n8n-nodes-base.youTube",
+      "position": [
+        656,
+        112
+      ],
+      "typeVersion": 1,
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "j1griYbzkpuY4Wfh",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "object",
+        "operation": "delete",
+        "bucketName": "={{ $('Choose Video').item.json.bucket }}",
+        "objectName": "={{ $('Choose Video').item.json.name }}",
+        "getParameters": {},
+        "requestOptions": {}
+      },
+      "type": "n8n-nodes-base.googleCloudStorage",
+      "typeVersion": 1,
+      "position": [
+        432,
+        352
+      ],
+      "id": "95dfb238-5010-422f-a6d0-b53bb5c802e7",
+      "name": "Delete an object from a bucket",
+      "credentials": {
+        "googleCloudStorageOAuth2Api": {
+          "id": "KYB7BYph1XXDrNRH",
+          "name": "Google Cloud Storage account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -144,
+        -32
+      ],
+      "id": "4affa73b-00f6-4fd0-aa40-dc23bbf6a270",
+      "name": "Schedule Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "ApifyToken": {
+      "main": [
+        [
+          {
+            "node": "Get Transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Transcript": {
+      "main": [
+        [
+          {
+            "node": "Adjust Transcript Format",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Adjust Transcript Format": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get a list of objects",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get a list of objects": {
+      "main": [
+        [
+          {
+            "node": "Choose Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get object data or metadata": {
+      "main": [
+        [
+          {
+            "node": "Upload Video to Youtube",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Create an object",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose Video": {
+      "main": [
+        [
+          {
+            "node": "Get object data or metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Video to Youtube": {
+      "main": [
+        [
+          {
+            "node": "ApifyToken",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Delete an object from a bucket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete an object from a bucket": {
+      "main": [
+        [
+          {
+            "node": "Update Video's Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get a list of objects",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "fe72e12f-3115-4b0d-a400-70b83d376131",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "22f669de69c78b3de840be7f90beade782895b9be25aefbd978e2ee63a5c69bc"
+  },
+  "id": "oJLW9F8QVW8HxLAW",
+  "tags": []
+}
